@@ -1,0 +1,95 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Lyftr MVP Scraper</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial; margin: 24px; }
+    input[type="text"] { width: 60%; padding: 8px; }
+    button { padding: 8px 12px; }
+    .section { border: 1px solid #ddd; margin: 8px 0; padding: 8px; border-radius: 6px; }
+    .label { font-weight: 600; cursor: pointer; }
+    pre { background:#f7f7f7; padding:8px; overflow:auto; max-height:400px; }
+  </style>
+</head>
+<body>
+  <h1>Lyftr — Universal Scraper (MVP)</h1>
+  <div>
+    <input id="url" type="text" placeholder="https://example.com" />
+    <button id="scrape">Scrape</button>
+    <button id="download" style="display:none">Download JSON</button>
+  </div>
+  <div id="status" style="margin-top:12px"></div>
+  <div id="sections" style="margin-top:12px"></div>
+
+  <script>
+  const scrapeBtn = document.getElementById('scrape');
+  const urlInput = document.getElementById('url');
+  const status = document.getElementById('status');
+  const sectionsDiv = document.getElementById('sections');
+  const downloadBtn = document.getElementById('download');
+  let lastResult = null;
+  scrapeBtn.addEventListener('click', async () => {
+    const url = urlInput.value.trim();
+    if (!url) { alert('Enter a URL'); return; }
+    status.innerText = 'Scraping... (this may take a few seconds while JS rendering occurs)';
+    sectionsDiv.innerHTML = '';
+    downloadBtn.style.display = 'none';
+    try {
+      const resp = await fetch('/scrape', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({url})
+      });
+      if (!resp.ok) {
+        const err = await resp.json();
+        status.innerText = 'Error: ' + (err.error || JSON.stringify(err));
+        return;
+      }
+      const data = await resp.json();
+      lastResult = data.result;
+      status.innerText = 'Done. Sections: ' + (lastResult.sections ? lastResult.sections.length : 0);
+      downloadBtn.style.display = 'inline-block';
+      renderSections(lastResult.sections || []);
+    } catch (e) {
+      status.innerText = 'Request failed: ' + e;
+    }
+  });
+  downloadBtn.addEventListener('click', () => {
+    if (!lastResult) return;
+    const blob = new Blob([JSON.stringify(lastResult, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'scrape_result.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  function renderSections(sections) {
+    sectionsDiv.innerHTML = '';
+    sections.forEach((s, i) => {
+      const container = document.createElement('div');
+      container.className = 'section';
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = (s.label || ('Section ' + i)) + '  (' + s.type + ')';
+      container.appendChild(label);
+      const meta = document.createElement('div');
+      meta.style.fontSize = '90%';
+      meta.style.color = '#555';
+      meta.textContent = 'Source: ' + s.sourceUrl;
+      container.appendChild(meta);
+      const pre = document.createElement('pre');
+      pre.style.display = 'none';
+      pre.textContent = JSON.stringify(s, null, 2);
+      container.appendChild(pre);
+      label.addEventListener('click', () => {
+        pre.style.display = pre.style.display === 'none' ? 'block' : 'none';
+      });
+      sectionsDiv.appendChild(container);
+    });
+  }
+  </script>
+</body>
+</html>
